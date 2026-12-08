@@ -21,4 +21,10 @@ def seed_data() -> None:
         conn.execute("INSERT INTO el_inspect(el_no, batch_no, dark_pct, status, note, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ['EL_N-06', 'BATC-06', 16.0, '待测', 'seed-els', 'seeder', now_iso(), now_iso()])
         conn.execute("INSERT INTO frame_pack(frame_no, batch_no, seal_mm, status, note, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ['FRAM-07', 'BATC-07', 17.0, '未封', 'seed-frames', 'seeder', now_iso(), now_iso()])
         conn.execute("INSERT INTO lamin_cert(cert_no, batch_no, power_w, status, note, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ['CERT-08', 'BATC-08', 18.0, '草稿', 'seed-certs', 'seeder', now_iso(), now_iso()])
+        # pv08 红夹具：DRAFT-CERT-H 缺腔号哈希摘要、缺 EL 合格口令，
+        # 但同批层压批/EL/边框上游已齐 —— 用于复现“缺哈希偷抬/假绿”。
+        conn.execute("INSERT INTO lamin_batch(batch_no, layout_no, stack_pcs, status, note, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ['BATCH-H-08', 'LAYO-H-08', 13.0, '已完成', 'pv08-fixture-batch', 'seeder', now_iso(), now_iso()])
+        conn.execute("INSERT INTO el_inspect(el_no, batch_no, dark_pct, status, note, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ['EL-H-08', 'BATCH-H-08', 0.8, '已完成', 'EL合格但口令未回写签', 'seeder', now_iso(), now_iso()])
+        conn.execute("INSERT INTO frame_pack(frame_no, batch_no, seal_mm, status, note, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ['FRAM-H-08', 'BATCH-H-08', 12.5, '已封', '边框已挂靠待物流核验', 'seeder', now_iso(), now_iso()])
+        conn.execute("INSERT INTO lamin_cert(cert_no, batch_no, power_w, status, note, actor, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ['DRAFT-CERT-H', 'BATCH-H-08', 400.0, '草稿', 'pv08夹具：腔号哈希槽/EL口令槽均空，缺哈希偷抬复现件', 'seeder', now_iso(), now_iso()])
         conn.commit()

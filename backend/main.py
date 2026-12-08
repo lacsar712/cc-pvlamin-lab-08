@@ -39,6 +39,10 @@ def _dispatch(req, resp):
 def create_app():
     boot()
     app = falcon.App()
+    # 本实验台以明文 HTTP 暴露（宿主 14507 -> 容器 14500，无 TLS）。
+    # Falcon 3 默认给 Cookie 加 Secure，会使 cookiejar/浏览器在 http:// 下
+    # 不回传会话 Cookie；显式关闭，保证 pvlamin_session 通道在实验环境可用。
+    app.resp_options.secure_cookies_by_default = False
     app.add_sink(_dispatch)
     return app
 

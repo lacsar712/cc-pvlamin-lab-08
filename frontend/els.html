@@ -44,6 +44,18 @@
       <div id="readiness-box" class="muted" style="margin-top:10px"></div>
     </section>
     <section class="card">
+      <h2>EL 合格口令台账（隐裂检测席 · 供出厂签口令槽记账）</h2>
+      <p class="muted" style="margin-top:0">EL 判合格后签发通过码；签章席抬证时把该口令写入 EL 口令血缘边，缺口令即拒入正式集合。</p>
+      <form id="passcode-form" class="grid-form" data-write-only>
+        <label>batch_no<input name="batch_no" id="pass-batch" type="text" placeholder="如 BATCH-H-08" required /></label>
+        <label>el_no<input name="el_no" id="pass-el" type="text" placeholder="如 EL-H-08（可空）" /></label>
+        <label>el_code（留空自动签发）<input name="el_code" id="pass-code" type="text" placeholder="ELP-..." /></label>
+        <button type="submit" data-write-only>签发 EL 合格口令</button>
+      </form>
+      <div id="passcode-table" style="margin-top:10px"></div>
+      <button type="button" id="btn-passcode-refresh" style="margin-top:8px">刷新口令台账</button>
+    </section>
+    <section class="card">
       <h2>阻断队列（只读）</h2>
       <div id="triage-hint" class="muted">加载中…</div>
     </section>

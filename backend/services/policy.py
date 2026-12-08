@@ -26,10 +26,14 @@ def transition_note(table: str, old: str, new: str) -> str:
 
 
 def policy_bundle() -> dict:
+    from services.cert_gate import cert_policy
+
     return {
         "product": 'cc-pvlamin-lab',
         "title": '光伏层压台',
         "chain": '玻璃到料 → 串焊排版 → 层压批 → 抽真空段 → 固化温区 → EL 检测 → 边框封装 → 出厂层压签',
         "forbid": '硫化Tc90/生胎入模/鞣制灰碱/游丝位差/试块标养/F0杀菌/窑火入窑',
         "tables": list(ALLOWED.keys()),
+        # pv08 核验策略设置：缺边即拒、同事务双写、同批唯一正式、影子不并行读
+        "cert_edge": cert_policy(),
     }

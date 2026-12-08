@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from importlib import import_module
 from pathlib import Path
 import os
@@ -12,7 +13,7 @@ from db import ensure_db
 from seed import seed_data
 from session_util import COOKIE, TOKEN_HDR, current_user, require_login, require_write
 from services.policy import policy_bundle
-from services import GATE_MOD
+from services import GATE_MOD, cert_gate
 
 FRONTEND = Path(os.environ.get("LAB_FRONTEND") or str(Path(__file__).resolve().parents[1] / "frontend"))
 
@@ -128,6 +129,119 @@ def handle(method: str, path: str, body: dict | None, cookies: dict, headers: di
         except PermissionError:
             return json_bytes({"error": "未登录"}, 401) + (None, None, None)
         return json_bytes(gate.board()) + (None, None, None)
+
+    # ===================================================================
+    # pv08 腔号哈希摘要 + EL 合格口令 · 抬证门闩
+    # 三假绿面（签章主册/物流挂靠屏/层压闸）共用 services.cert_gate 判定。
+    # ===================================================================
+    def _require_login_json():
+        try:
+            return require_login(req), None
+        except PermissionError:
+            return None, json_bytes({"error": "未登录"}, 401) + (None, None, None)
+
+    def _require_write_json():
+        try:
+            return require_write(req), None
+        except PermissionError as e:
+            return None, json_bytes({"error": str(e)}, 403) + (None, None, None)
+
+    if method == "GET" and path == "/api/certs/catalog":
+        _u, denied = _require_login_json()
+        if denied:
+            return denied
+        return json_bytes({"items": cert_gate.catalog()}) + (None, None, None)
+
+    if method == "POST" and path == "/api/certs/chamber-hash":
+        _u, denied = _require_login_json()
+        if denied:
+            return denied
+        b = body or {}
+        digest = cert_gate.chamber_digest(
+            b.get("batch_no") or "", b.get("chamber_no") or "", b.get("cert_no") or ""
+        )
+        return json_bytes({"chamber_hash": digest}) + (None, None, None)
+
+    promote_path = path in ("/api/certs/promote", "/api/certs/raise") or bool(
+        re.match(r"^/api/certs/\d+/promote$", path)
+    )
+    if method == "POST" and promote_path:
+        u, denied = _require_write_json()
+        if denied:
+            return denied
+        b = body or {}
+        pid = None
+        m_path = re.match(r"^/api/certs/(\d+)/promote$", path)
+        if m_path:
+            pid = int(m_path.group(1))
+        if b.get("cert_id") is not None:
+            try:
+                pid = int(b["cert_id"])
+            except (TypeError, ValueError):
+                pid = None
+        try:
+            view = cert_gate.promote_cert(
+                cert_id=pid,
+                cert_no=b.get("cert_no"),
+                chamber_no=b.get("chamber_no") or b.get("chamber") or "",
+                chamber_hash=b.get("chamber_hash") or b.get("hash") or b.get("chamber_digest") or "",
+                el_code=b.get("el_code") or b.get("el_passcode") or b.get("code") or "",
+                actor=u["username"],
+                qc_checked=bool(b.get("qc_checked", False)),
+                note=str(b.get("note") or b.get("actor_note") or ""),
+            )
+        except cert_gate.CertGateError as e:
+            return json_bytes({"error": str(e)}, getattr(e, "http_status", 400)) + (None, None, None)
+        return json_bytes({"ok": True, "item": view, "joint": view.get("joint")}) + (None, None, None)
+
+    if method == "GET" and path in ("/api/gate/logistics", "/api/logistics/board", "/api/logistics/list"):
+        _u, denied = _require_login_json()
+        if denied:
+            return denied
+        return json_bytes(cert_gate.logistics_board()) + (None, None, None)
+
+    if method == "GET" and path == "/api/shadow/boxes":
+        _u, denied = _require_login_json()
+        if denied:
+            return denied
+        return json_bytes({"items": cert_gate.shadow_boxes()}) + (None, None, None)
+
+    if method == "POST" and path in ("/api/shadow/intent", "/api/shadow-box/intent"):
+        u, denied = _require_write_json()
+        if denied:
+            return denied
+        b = body or {}
+        try:
+            result = cert_gate.record_shadow_intent(
+                cert_id=b.get("cert_id"),
+                cert_no=b.get("cert_no"),
+                chamber_no=b.get("chamber_no") or "",
+                chamber_hash=b.get("chamber_hash") or "",
+                el_code=b.get("el_code") or "",
+                note=str(b.get("note") or ""),
+                actor=u["username"],
+            )
+        except cert_gate.CertGateError as e:
+            return json_bytes({"error": str(e)}, getattr(e, "http_status", 400)) + (None, None, None)
+        return json_bytes({"ok": True, **result}) + (None, None, None)
+
+    if method == "GET" and path == "/api/els/passcodes":
+        _u, denied = _require_login_json()
+        if denied:
+            return denied
+        svc = import_module("services.els_svc")
+        return json_bytes({"items": svc.list_passcodes()}) + (None, None, None)
+
+    if method == "POST" and path == "/api/els/passcode":
+        u, denied = _require_write_json()
+        if denied:
+            return denied
+        svc = import_module("services.els_svc")
+        try:
+            item = svc.issue_passcode(body or {}, u["username"])
+        except ValueError as e:
+            return json_bytes({"error": str(e)}, 400) + (None, None, None)
+        return json_bytes({"item": item}) + (None, None, None)
 
     from services import API_MAP
     for slug, modname in API_MAP.items():

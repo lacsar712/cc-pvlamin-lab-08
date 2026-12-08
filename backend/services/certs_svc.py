@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from db import audit, connect, now_iso
+from services import cert_gate
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:
@@ -32,6 +33,12 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
         raise ValueError("power_w不能为空")
     if data.get("status") in (None, ""):
         raise ValueError("status不能为空")
+    # pv08 门闩：禁止经通用写入口把草稿直接装扮成正式；正式只能走抬证事务。
+    if str(data.get("status")) in cert_gate.FORMAL_STATUSES:
+        raise ValueError(
+            "正式/已签发状态必须经抬证门闩同事务写入腔号哈希摘要与EL合格口令，"
+            "禁止直接写入正式集合"
+        )
     data["power_w"] = float(data["power_w"])
     data["created_at"] = now_iso()
     data["updated_at"] = now_iso()
@@ -61,6 +68,18 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     old = get_item(item_id)
     if not old:
         raise ValueError("记录不存在")
+    # pv08 门闩：任何把证推向正式/已签发的状态口，都必须走同一抬证事务，
+    # 凭主册上已有的腔号哈希/EL 口令槽齐套判定；空槽一律缺边回滚。
+    if str(status) in cert_gate.FORMAL_STATUSES:
+        return cert_gate.promote_cert(
+            cert_id=item_id,
+            chamber_no=str(old.get("chamber_no") or ""),
+            chamber_hash=str(old.get("chamber_hash") or ""),
+            el_code=str(old.get("el_code") or ""),
+            actor=actor,
+            qc_checked=False,
+            note="via-status-endpoint",
+        )
     with connect() as conn:
         conn.execute(
             "UPDATE lamin_cert SET status=?, updated_at=? WHERE id=?",
@@ -72,6 +91,11 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     if not item:
         raise ValueError("记录不存在")
     return item
+
+
+def catalog() -> list[dict[str, Any]]:
+    """签发目录：带签章/缺边/读引用的齐套视图（与物流闸同一事实源）。"""
+    return cert_gate.catalog()
 
 
 def search_keyword(kw: str) -> list[dict[str, Any]]:
@@ -88,7 +112,14 @@ def summarize() -> dict[str, Any]:
     for r in rows:
         st = str(r.get("status") or "未知")
         by[st] = by.get(st, 0) + 1
-    return {"title": "出厂层压签", "total": len(rows), "by_status": by}
+    formal_count = sum(1 for r in rows if str(r.get("status") or "") in cert_gate.FORMAL_STATUSES)
+    return {
+        "title": "出厂层压签",
+        "total": len(rows),
+        "by_status": by,
+        "formal_count": formal_count,
+        "draft_count": by.get("草稿", 0),
+    }
 
 
 def page_bundle() -> dict[str, Any]:

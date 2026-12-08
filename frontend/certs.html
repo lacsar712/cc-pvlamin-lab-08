@@ -10,32 +10,77 @@
   <div class="page-main main-pad">
 
     <header>
-      <h1>出厂层压签</h1>
+      <div class="header-row">
+        <h1 style="margin:0">出厂层压签 · 签章席</h1>
+        <span id="seal-badge" class="seal-badge off" title="页眉外发签章徽：仅当正式证且腔号哈希/EL口令双边齐套才亮">
+          <span class="dot"></span><span id="seal-badge-text">草稿·未签章</span>
+        </span>
+      </div>
       <p class="muted">玻璃到料 → 串焊排版 → 层压批 → 抽真空段 → 固化温区 → EL 检测 → 边框封装 → 出厂层压签</p>
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+
     <section class="card">
-      <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
-      <div id="data-table"></div>
+      <div class="card-head"><h2>抬证门闩（哈希槽 / 口令槽 · 同事务）</h2><button type="button" id="btn-reload-catalog">刷新目录</button></div>
+      <p class="muted" style="margin-top:0">草稿签不得装扮正式。发起抬证时，腔号哈希摘要槽或 EL 合格口令槽任一为空，外发徽灭、边框挂靠熄灭、物流核验列表拉不到该证；缺边文案写入签章详情，整笔回滚。同批双人并发抬证只允一笔。</p>
+      <div class="grid-form">
+        <label>选择草稿证
+          <select id="promote-cert"><option value="">加载中…</option></select>
+        </label>
+        <label>层压腔编号 chamber_no<input id="chamber_no" name="chamber_no" type="text" placeholder="如 CHAMBER-H-01" /></label>
+        <label>腔号哈希摘要槽 chamber_hash
+          <span style="display:flex;gap:6px">
+            <input id="chamber_hash" name="chamber_hash" class="slot-input" type="text" placeholder="点“生成摘要”按统一口径计算" />
+            <button type="button" id="btn-hash" class="btn-hash">生成腔号摘要</button>
+          </span>
+        </label>
+        <label>EL 合格口令槽 el_code<input id="el_code" name="el_code" class="slot-input" type="text" placeholder="EL 检测席签发的通过码" /></label>
+      </div>
+      <label class="check-row" data-write-only><input type="checkbox" id="qc-checked" /> 质检勾选：已核对腔号附页哈希与 EL 合格口令（未勾选不得发起抬证）</label>
+      <div id="cert-detail" class="cert-detail">请选择待抬证草稿。</div>
+      <div class="row">
+        <button type="button" id="btn-promote" data-write-only>发起抬证（同事务双写主边+血缘边）</button>
+        <button type="button" id="btn-shadow-intent" data-write-only>乙侧：登记抬证意图入旁路账册（双轨影子匣，不改主册）</button>
+      </div>
     </section>
+
     <section class="card">
-      <h2>本工序写入</h2>
-      <form id="action-form" class="grid-form" data-write-only>
+      <div class="card-head"><h2>签发目录（账实同源 · 带签章态）</h2><button type="button" id="btn-refresh">刷新</button></div>
+      <div id="catalog-table"></div>
+    </section>
+
+    <section class="card">
+      <h2>腔号附页（腔号编号 → 哈希摘要 · 同拦）</h2>
+      <div id="chamber-appendix"></div>
+    </section>
+
+    <section class="card">
+      <h2>乙侧旁路 · 双轨影子证匣（只读归档）</h2>
+      <p class="muted">抬证意图双写 track_1 / track_2 影子匣与旁路账册；主签章席不改。主册抬正后影子空匣自动只读归档，物流闸永不读取影子轨。</p>
+      <div id="shadow-boxes"></div>
+    </section>
+
+    <section class="card">
+      <h2>在仓数据（通用写口）</h2>
+      <div id="data-table"></div>
+      <form id="action-form" class="grid-form" data-write-only style="margin-top:10px">
         <label>cert_no<input name="cert_no" type="text" required /></label>
         <label>batch_no<input name="batch_no" type="text" required /></label>
         <label>power_w<input name="power_w" type="number" required /></label>
-        <label>status<input name="status" type="text" required /></label>
+        <label>status<input name="status" type="text" required value="草稿" /></label>
         <label>note<input name="note" type="text" /></label>
-        <button type="submit" data-write-only>提交写入</button>
+        <button type="submit" data-write-only>提交写入草稿</button>
       </form>
     </section>
+
     <section class="card">
-      <h2>工序汇总</h2>
+      <h2>工序汇总（正式证计数）</h2>
       <pre id="summary-box" class="mono"></pre>
     </section>
+
     <section class="card">
-      <h2>联读</h2>
+      <h2>联读（层压核验闸快照）</h2>
       <div class="row">
         <label>引用键<input id="cross-ref" placeholder="批号/引用" /></label>
         <button type="button" id="btn-cross">联读</button>
@@ -43,6 +88,7 @@
       <pre id="cross-out" class="mono"></pre>
       <div id="readiness-box" class="muted" style="margin-top:10px"></div>
     </section>
+
     <section class="card">
       <h2>阻断队列（只读）</h2>
       <div id="triage-hint" class="muted">加载中…</div>

@@ -2,6 +2,7 @@
 """光伏层压台 · EL检测（硫化Tc90/生胎入模/鞣制灰碱/游丝位差/试块标养/F0杀菌/窑火入窑 禁同骨）。"""
 from __future__ import annotations
 
+import secrets
 from typing import Any
 
 from db import audit, connect, now_iso
@@ -17,6 +18,44 @@ def get_item(item_id: int) -> dict[str, Any] | None:
     with connect() as conn:
         r = conn.execute("SELECT * FROM el_inspect WHERE id=?", (item_id,)).fetchone()
     return dict(r) if r else None
+
+
+# ---------------------------------------------------------------------------
+# pv08 EL 合格口令台账：隐裂检测席签发的通过码，是出厂签 EL 口令边的出处。
+# 抬证时该口令作为 el_code 槽写入 cert_edge_ledger，账实同源。
+# ---------------------------------------------------------------------------
+def list_passcodes(limit: int = 200) -> list[dict[str, Any]]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM el_passcode ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def issue_passcode(payload: dict[str, Any], actor: str) -> dict[str, Any]:
+    data = dict(payload or {})
+    batch_no = str(data.get("batch_no") or "").strip()
+    el_no = str(data.get("el_no") or "").strip() or None
+    code = str(data.get("el_code") or "").strip()
+    if not batch_no:
+        raise ValueError("batch_no不能为空（EL合格口令须挂层压批）")
+    if not code:
+        code = f"ELP-{batch_no}-{secrets.token_hex(3).upper()}"
+    ts = now_iso()
+    with connect() as conn:
+        try:
+            cur = conn.execute(
+                "INSERT INTO el_passcode(el_no,batch_no,el_code,actor,created_at) VALUES (?,?,?,?,?)",
+                (el_no, batch_no, code, actor, ts),
+            )
+            conn.commit()
+            pid = int(cur.lastrowid)
+        except Exception as exc:
+            conn.rollback()
+            raise ValueError(f"EL口令入账失败（口令可能已存在）: {exc}") from exc
+        row = conn.execute("SELECT * FROM el_passcode WHERE id=?", (pid,)).fetchone()
+    audit("el_passcode", pid, "issue", f"EL合格口令签发 batch={batch_no}", actor)
+    return dict(row) if row else {"id": pid, "el_code": code, "batch_no": batch_no}
 
 
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
